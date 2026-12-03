@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { classify, validateReading, isOnline, wibIso, makeCsv, dummyReading, type Reading } from '../lib/water.ts';
+const valid={temperature:28.45,tds:142.5,ec:285,turbidity:12.4};
+test('nullable or missing pH',()=>{assert.deepEqual(validateReading(valid),{ok:true,data:{...valid,ph:null}});assert.deepEqual(validateReading({...valid,ph:null}),{ok:true,data:{...valid,ph:null}});assert.equal(validateReading({...valid,ph:7.1}).ok,true);});
+test('rejects malformed or out-of-bounds data',()=>{for(const x of [null,[],{}, {...valid,tds:'142'}, {...valid,ec:Infinity}, {...valid,temperature:NaN}, {...valid,ph:15}, {...valid,turbidity:-1}])assert.equal(validateReading(x).ok,false);});
+test('threshold boundaries',()=>{assert.equal(classify('temperature',24),'normal');assert.equal(classify('temperature',30),'normal');assert.equal(classify('temperature',31),'warning');assert.equal(classify('temperature',36),'danger');assert.equal(classify('tds',299.99),'normal');assert.equal(classify('tds',300),'warning');assert.equal(classify('tds',600),'warning');assert.equal(classify('tds',600.01),'danger');assert.equal(classify('turbidity',4.99),'normal');assert.equal(classify('turbidity',5),'warning');assert.equal(classify('turbidity',25),'warning');assert.equal(classify('turbidity',25.01),'danger');assert.equal(classify('ec',285),'neutral');assert.equal(classify('ph',null),'standby');});
+test('connection expires at exactly 15 seconds',()=>{const t='2026-12-03T18:00:00Z';const now=Date.parse(t);assert.equal(isOnline(t,now+14999),true);assert.equal(isOnline(t,now+15000),false);assert.equal(isOnline(null,now),false);});
+test('WIB serialization and CSV',()=>{const timestamp='2026-12-03T18:00:00Z';assert.equal(wibIso(timestamp),'2026-12-04T01:00:00.000+07:00');const r:Reading={...valid,id:'1',ph:null,timestamp,source:'demo'};assert.ok(makeCsv([r]).includes('1,2026-12-04T01:00:00.000+07:00,28.45,142.5,285,12.4,,demo'));});
+test('dummy data valid',()=>{for(let i=0;i<100;i++)assert.equal(validateReading(dummyReading()).ok,true);});
